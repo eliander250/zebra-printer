@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zebra Printer</title>
+<meta name="claude:search" content="A web page that prints text, photos and ready-made templates on a 4-inch Zebra mobile thermal printer over Bluetooth. Pick a tab, type or choose a picture, see a black-and-white preview on a paper strip, then tap Print. Works like a label and receipt printing app, from Chrome on Android or the Bluefy browser on iPhone.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Roboto+Slab:wght@400;700&family=Roboto+Mono:wght@400;700&family=Oswald:wght@400;700&family=Pacifico&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a plain, sturdy work tool for the truck cab: big buttons, few words.
+   IDEA: a printer's receipt roll: the preview is the paper strip coming out of the printer.
+   PICTURE: the live black-and-white preview on a white strip with a torn edge.
+   COLOUR and TYPE: graphite ground, white paper, one signal red for Print; Archivo throughout.
+   LAYOUT: header with connection, tabs, controls, then the paper strip; Print bar fixed at the bottom. */
+:root{color-scheme:light dark;--bg:light-dark(#e9ebee,#14161a);--panel:light-dark(#ffffff,#1f2228);--ink:light-dark(#15171b,#eceef1);--mute:light-dark(#5d636d,#9aa1ab);--line:light-dark(#d3d7dd,#2f333b);--red:#e2402c;--ok:#1f9d55}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px max(4vw,14px) 10px;max-width:1100px;margin:0 auto}
+h1{font-size:26px;line-height:1.05;margin:0;font-weight:800;flex:1}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:14px}
+.pill{cursor:pointer;min-height:44px;max-width:100%}.pill #connText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw}
+.log{max-width:1100px;margin:0 auto 6px;padding:0 max(4vw,14px)}.log ol{margin:0;padding:12px 14px 12px 34px;background:var(--panel);border:1px solid var(--line);border-radius:12px;font-size:14px}.log li{margin:3px 0}.log time{color:var(--mute);margin-right:6px}
+.dot{width:10px;height:10px;border-radius:50%;background:#9aa1ab}.dot.on{background:var(--ok)}.dot.busy{background:#e0a100}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.tab:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.msg{max-width:1100px;margin:0 auto;padding:0 max(4vw,14px)}
+.msg p{margin:6px 0;padding:10px 12px;border-radius:10px;background:var(--panel);border-left:4px solid var(--red);font-size:15px}
+.msg p:empty{display:none}
+</style>
+<header>
+  <h1>Zebra Printer</h1>
+  <button class="pill" id="pill" aria-expanded="false" aria-controls="log"><span class="dot" id="dot"></span><span id="connText">Not connected</span><span aria-hidden="true">▾</span></button>
+  <button class="btn main" id="connectBtn">Connect</button>
+</header>
+<div class="log" id="log" hidden><ol id="logList"><li>No connection tried yet. Tap Connect.</li></ol></div>
+<div class="msg"><p id="note"></p></div>
+
+<style>
+.wrap{max-width:1100px;margin:0 auto;padding:6px max(4vw,14px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.tabs{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:12px}
+.tab{flex:1;min-height:44px;border:0;border-radius:9px;background:none;cursor:pointer;font-weight:600;color:var(--mute)}
+.tab[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:14px}
+label{display:grid;gap:6px;font-size:14px;color:var(--mute);font-weight:600}
+textarea,input[type=text],select{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:130px;resize:vertical}
+input[type=range]{width:100%;accent-color:var(--red);height:32px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:15px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.hint{font-size:13px;color:var(--mute);margin:0}
+.tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.tpl{min-height:56px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600;padding:8px;text-align:left}
+.tpl[aria-pressed=true]{outline:3px solid var(--red);outline-offset:-1px}
+[hidden]{display:none!important}
+</style>
+<main class="wrap">
+<section>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-t="text" aria-selected="true">Text</button>
+    <button class="tab" role="tab" data-t="image" aria-selected="false">Image</button>
+    <button class="tab" role="tab" data-t="tpl" aria-selected="false">Templates</button>
+    <button class="tab" role="tab" data-t="set" aria-selected="false">Settings</button>
+  </div>
+
+  <div class="card" data-p="text">
+    <label>What to print<textarea id="txt"># Hello!
+Printed from my phone.</textarea></label>
+    <p class="hint">Start a line with "# " for a big heading, "## " for a smaller one.</p>
+    <label>Font<div class="row" id="fonts"></div></label>
+    <label>Size <span id="sizeV"></span><input type="range" id="size" min="18" max="140" value="44"></label>
+    <div class="row">
+      <button class="chip" id="bold" aria-pressed="false">Bold</button>
+      <button class="chip al" data-a="left" aria-pressed="true">Left</button>
+      <button class="chip al" data-a="center" aria-pressed="false">Center</button>
+      <button class="chip al" data-a="right" aria-pressed="false">Right</button>
+      <button class="chip" id="side" aria-pressed="false">Sideways banner</button>
+    </div>
+  </div>
+
+  <div class="card" data-p="image" hidden>
+    <label>Photo or picture<input type="file" id="file" accept="image/*"></label>
+    <label>Brightness <span id="brV"></span><input type="range" id="br" min="-80" max="80" value="0"></label>
+    <label>Contrast <span id="coV"></span><input type="range" id="co" min="-50" max="80" value="10"></label>
+    <div class="row">
+      <button class="chip" id="dith" aria-pressed="true">Photo dots (dither)</button>
+      <button class="chip" id="rot" aria-pressed="false">Turn sideways</button>
+    </div>
+    <p class="hint">Photos print best with dots on. Drawings and logos look sharper with it off.</p>
+  </div>
+
+  <div class="card" data-p="tpl" hidden>
+    <div class="tpls" id="tpls"></div>
+    <label>Title<input type="text" id="tTitle"></label>
+    <label>Message<textarea id="tMsg"></textarea></label>
+    <p class="hint" id="tHint"></p>
+  </div>
+
+  <div class="card" data-p="set" hidden>
+    <label>Paper width<select id="width">
+      <option value="832">4 inch (Zebra ZQ521)</option>
+      <option value="576">3 inch</option>
+      <option value="384">2 inch</option>
+    </select></label>
+    <label>Darkness<div class="row" id="dark"></div></label>
+    <p class="hint">Darkness is done in the picture itself. The printer's own settings are never changed.</p>
+    <label>Blank paper after print: <span id="feedV"></span><input type="range" id="feed" min="0" max="40" value="10"></label>
+    <label>Bluetooth packet size<select id="chunk">
+      <option value="180">Fast (180)</option><option value="100">Medium (100)</option><option value="20">Safe (20)</option>
+    </select></label>
+    <div class="row"><button class="btn" id="testBtn">Print test page</button><button class="btn" id="disBtn">Disconnect</button></div>
+    <p class="hint" id="info">Printer info shows here after connecting.</p>
+    <p class="hint">Version 1.2</p>
+  </div>
+</section>
+
+<style>
+.strip{position:relative;background:#fff;border-radius:6px 6px 0 0;box-shadow:0 1px 0 var(--line),0 12px 30px -16px rgba(0,0,0,.45);padding:14px 10px 24px}
+.strip::after{content:"";position:absolute;left:0;right:0;bottom:-9px;height:10px;background:linear-gradient(-45deg,transparent 7px,#fff 0) 0 0/14px 10px,linear-gradient(45deg,transparent 7px,#fff 0) 0 0/14px 10px}
+.strip canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
+.cap{font-size:13px;color:var(--mute);margin:16px 2px 0}
+</style>
+<section aria-label="Preview">
+  <div class="strip"><canvas id="prev" width="832" height="200"></canvas></div>
+  <p class="cap" id="cap"></p>
+</section>
+</main>
+
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:12px max(4vw,14px) calc(12px + env(safe-area-inset-bottom))}
+.bar .in{max-width:1100px;margin:0 auto;display:flex;gap:10px;align-items:center}
+.cp{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px}
+.cp button{width:44px;height:44px;border:0;background:none;font-size:20px;cursor:pointer}
+.cp span{min-width:28px;text-align:center;font-weight:700}
+.print{flex:1;min-height:52px;border:0;border-radius:12px;background:var(--red);color:#fff;font-weight:800;font-size:18px;cursor:pointer;position:relative;overflow:hidden}
+.print:disabled{opacity:.5;cursor:default}
+.print i{position:absolute;left:0;top:0;bottom:0;background:rgba(255,255,255,.28);width:0}
+</style>
+<div class="bar"><div class="in">
+  <div class="cp" aria-label="Copies"><button id="cMinus" aria-label="Fewer copies">−</button><span id="copies">1</span><button id="cPlus" aria-label="More copies">+</button></div>
+  <button class="print" id="printBtn"><i id="prog"></i><span id="printTxt">Print</span></button>
+</div></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const SVC = '38eb4a80-c570-11e3-9507-0002a5d5c51b', WR = '38eb4a82-c570-11e3-9507-0002a5d5c51b', RD = '38eb4a81-c570-11e3-9507-0002a5d5c51b';
+const FONTS = [['Sans','Archivo'],['Bold Narrow','Oswald'],['Slab','Roboto Slab'],['Mono','Roboto Mono'],['Script','Pacifico']];
+const DARK = [['Light',100,0,35],['Normal',128,0,0],['Dark',150,1,-25],['Darker',170,2,-45],['Darkest',190,3,-65]];
+const st = load();
+let tab = 'text', img = null, tpl = 0, dev = null, wch = null, busy = false, mono = null;
+
+function load(){ const d={width:832,dark:1,feed:10,chunk:180,font:0,size:44,bold:false,align:'left',side:false,dith:true,rot:false,br:0,co:10,copies:1};
+  try{ return Object.assign(d, JSON.parse(localStorage.getItem('zebraPrinter')||'{}')); }catch(e){ return d; } }
+function save(){ try{ localStorage.setItem('zebraPrinter', JSON.stringify(st)); }catch(e){} }
+function note(t){ $('note').textContent = t || ''; }
+
+/* ---------- templates ---------- */
+const TPL = [
+ {n:'Note', t:'Note', m:'Call back before 3pm.\nLeave the order at the side door.', h:'A heading bar with your note under it.'},
+ {n:'Sign', t:'BACK SOON', m:'Out on a delivery', h:'Big sign with a border. Good for doors and windows.'},
+ {n:'Checklist', t:'Today', m:'Check paperwork\nFuel up\nCount empties\nReturn keys', h:'Each message line becomes a checkbox.'},
+ {n:'Box label', t:'FRAGILE', m:'This side up\nHandle with care', h:'Large label with arrows.'},
+ {n:'Christmas', t:'Merry Christmas', m:'Warm wishes from our family to yours.', h:'Card with a snowflake border.'},
+ {n:'Kitchen jar', t:'Sugar', m:'', h:'Rounded jar label. Message adds a small line under the name.'},
+ {n:'Date tag', t:'Leftovers', m:'', h:"Prints today's date under the title."},
+];
+
+/* ---------- drawing ---------- */
+function ctxFor(w,h){ const c=document.createElement('canvas'); c.width=w; c.height=Math.max(1,Math.ceil(h)); const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,w,c.height); x.fillStyle='#000'; x.strokeStyle='#000'; x.textBaseline='alphabetic'; return [c,x]; }
+function fontStr(size,bold,fam){ return `${bold?700:400} ${size}px "${fam}", sans-serif`; }
+function wrap(x,text,maxW){ const out=[]; for(const para of text.split('\n')){ if(!para.trim()){out.push('');continue;} let line=''; for(const w of para.split(/\s+/)){ const t=line?line+' '+w:w; if(x.measureText(t).width>maxW && line){ out.push(line); line=w; } else line=t; } out.push(line); } return out; }
+function stroke(x,size){ const s=DARK[st.dark][2]; if(s){ x.lineWidth=Math.max(1,size*0.018*s); x.lineJoin='round'; } return s; }
+function drawLine(x,t,px,py,size){ x.fillText(t,px,py); if(stroke(x,size)) x.strokeText(t,px,py); }
+
+function renderText(W){
+  const fam=FONTS[st.font][1], lines=$('txt').value.split('\n'), m=Math.round(W*0.03);
+  if(st.side){ // banner along the paper
+    const txt=$('txt').value.replace(/^#+\s*/gm,'').replace(/\n+/g,' ').trim()||' ';
+    const size=Math.round(W*0.78); const [, mx]=ctxFor(10,10); mx.font=fontStr(size,st.bold,fam);
+    const len=Math.ceil(mx.measureText(txt).width)+m*2;
+    const [c,x]=ctxFor(W,len); x.font=fontStr(size,st.bold,fam); x.translate(W/2+size*0.36,m); x.rotate(Math.PI/2); drawLine(x,txt,0,0,size); return c;
+  }
+  const [, mx]=ctxFor(10,10); const rows=[];
+  for(const raw of lines){ let size=st.size*(W/384)*0.7, bold=st.bold, t=raw;
+    if(/^# /.test(raw)){ size*=1.9; bold=true; t=raw.slice(2); } else if(/^## /.test(raw)){ size*=1.4; bold=true; t=raw.slice(3); }
+    mx.font=fontStr(size,bold,fam); for(const l of wrap(mx,t,W-m*2)) rows.push({l,size,bold}); }
+  const h=rows.reduce((a,r)=>a+r.size*1.25,0)+m*2;
+  const [c,x]=ctxFor(W,h); let y=m;
+  x.textAlign=st.align==='center'?'center':st.align==='right'?'right':'left';
+  const px=st.align==='center'?W/2:st.align==='right'?W-m:m;
+  for(const r of rows){ x.font=fontStr(r.size,r.bold,fam); y+=r.size*1.25; drawLine(x,r.l,px,y-r.size*0.25,r.size); }
+  return c;
+}
+
+function renderImage(W){
+  if(!img) return null;
+  let iw=img.width, ih=img.height, rot=st.rot;
+  const sw=rot?ih:iw, sh=rot?iw:ih, H=Math.round(W*sh/sw);
+  const [c,x]=ctxFor(W,H); x.save();
+  if(rot){ x.translate(W,0); x.rotate(Math.PI/2); x.drawImage(img,0,0,H,W); } else x.drawImage(img,0,0,W,H);
+  x.restore(); c.isPhoto=true; return c;
+}
+
+function snow(x,cx,cy,r){ x.save(); x.lineWidth=Math.max(2,r/7); x.lineCap='round'; for(let i=0;i<6;i++){ const a=i*Math.PI/3; const ex=cx+Math.cos(a)*r, ey=cy+Math.sin(a)*r; x.beginPath(); x.moveTo(cx,cy); x.lineTo(ex,ey); x.stroke();
+  const bx=cx+Math.cos(a)*r*.6, by=cy+Math.sin(a)*r*.6; for(const s of[-1,1]){ x.beginPath(); x.moveTo(bx,by); x.lineTo(bx+Math.cos(a+s*.8)*r*.35,by+Math.sin(a+s*.8)*r*.35); x.stroke(); } } x.restore(); }
+function arrow(x,cx,top,w,h){ x.beginPath(); x.moveTo(cx,top); x.lineTo(cx+w/2,top+h*.45); x.lineTo(cx+w*.18,top+h*.45); x.lineTo(cx+w*.18,top+h); x.lineTo(cx-w*.18,top+h); x.lineTo(cx-w*.18,top+h*.45); x.lineTo(cx-w/2,top+h*.45); x.closePath(); x.fill(); }
+function fitSize(x,t,maxW,start,fam,bold){ let s=start; x.font=fontStr(s,bold,fam); while(s>14 && x.measureText(t).width>maxW){ s-=2; x.font=fontStr(s,bold,fam); } return s; }
+
+function renderTpl(W){
+  const T=$('tTitle').value, M=$('tMsg').value, m=Math.round(W*.04), k=W/832, fam='Archivo';
+  const [, mx]=ctxFor(10,10); mx.font=fontStr(34*k,false,fam);
+  const msgLines=wrap(mx,M,W-m*4).filter((l,i,a)=>l||i<a.length-1);
+  switch(tpl){
+  case 0:{ const H=m*3+110*k+msgLines.length*48*k+m; const [c,x]=ctxFor(W,H);
+    x.fillRect(m,m,W-m*2,110*k); x.fillStyle='#fff'; const s=fitSize(x,T,W-m*4,72*k,fam,true); x.fillText(T,m*2,m+55*k+s*.35); x.fillStyle='#000';
+    x.font=fontStr(34*k,false,fam); let y=m*2+110*k; for(const l of msgLines){ y+=48*k; drawLine(x,l,m*2,y,34*k); x.fillRect(m*2,y+12*k,W-m*4,1.5); } return c; }
+  case 1:{ const H=W*0.62; const [c,x]=ctxFor(W,H); x.lineWidth=10*k; x.strokeRect(m,m,W-m*2,H-m*2); x.lineWidth=3*k; x.strokeRect(m+18*k,m+18*k,W-m*2-36*k,H-m*2-36*k);
+    x.textAlign='center'; const s=fitSize(x,T,W-m*5,200*k,'Oswald',true); drawLine(x,T,W/2,H*.52,s);
+    x.font=fontStr(40*k,false,fam); x.fillText(M.split('\n')[0]||'',W/2,H*.52+s*.55+20*k); return c; }
+  case 2:{ const items=M.split('\n').filter(s=>s.trim()); const H=m*2+120*k+items.length*84*k; const [c,x]=ctxFor(W,H);
+    const s=fitSize(x,T,W-m*2,80*k,fam,true); drawLine(x,T,m,m+s,s); x.fillRect(m,m+s+22*k,W-m*2,5*k);
+    let y=m+120*k; x.lineWidth=5*k; for(const it of items){ x.strokeRect(m,y+8*k,52*k,52*k); x.font=fontStr(42*k,false,fam); drawLine(x,it,m+80*k,y+50*k,42*k); y+=84*k; } return c; }
+  case 3:{ const H=W*0.78; const [c,x]=ctxFor(W,H); x.lineWidth=8*k; x.strokeRect(m,m,W-m*2,H-m*2);
+    arrow(x,m+90*k,m+40*k,110*k,150*k); arrow(x,W-m-90*k,m+40*k,110*k,150*k);
+    x.textAlign='center'; const s=fitSize(x,T,W-m*4,170*k,'Oswald',true); drawLine(x,T,W/2,H*.56,s);
+    x.font=fontStr(44*k,true,fam); M.split('\n').slice(0,2).forEach((l,i)=>x.fillText(l,W/2,H*.56+60*k+i*56*k)); return c; }
+  case 4:{ const H=m*2+380*k+msgLines.length*48*k; const [c,x]=ctxFor(W,H);
+    for(let i=0;i<9;i++){ snow(x,m+30*k+i*(W-m*2-60*k)/8,m+30*k,24*k); snow(x,m+30*k+i*(W-m*2-60*k)/8,H-m-30*k,24*k); }
+    x.textAlign='center'; const s=fitSize(x,T,W-m*3,110*k,'Pacifico',false); drawLine(x,T,W/2,m+130*k+s*.6,s);
+    x.font=fontStr(36*k,false,'Roboto Slab'); let y=m+240*k; for(const l of msgLines){ drawLine(x,l,W/2,y,36*k); y+=48*k; } return c; }
+  case 5:{ const H=W*0.5; const [c,x]=ctxFor(W,H); const r=H*.22; x.lineWidth=6*k;
+    x.beginPath(); x.roundRect?x.roundRect(m,m,W-m*2,H-m*2,r):x.rect(m,m,W-m*2,H-m*2); x.stroke();
+    x.lineWidth=2*k; x.beginPath(); x.roundRect?x.roundRect(m+16*k,m+16*k,W-m*2-32*k,H-m*2-32*k,r*.8):x.rect(m+16*k,m+16*k,W-m*2-32*k,H-m*2-32*k); x.stroke();
+    x.textAlign='center'; const s=fitSize(x,T,W-m*6,140*k,'Pacifico',false); drawLine(x,T,W/2,H*.55,s);
+    if(M){ x.font=fontStr(34*k,false,'Roboto Slab'); x.fillText(M.split('\n')[0],W/2,H*.55+56*k); } return c; }
+  default:{ const H=W*0.45; const [c,x]=ctxFor(W,H); const s=fitSize(x,T,W-m*2,110*k,fam,true); drawLine(x,T,m,m+s,s);
+    const d=new Date(); x.font=fontStr(54*k,false,'Roboto Mono'); x.fillText(d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'}),m,m+s+90*k);
+    x.font=fontStr(32*k,false,fam); x.fillText(M.split('\n')[0]||'',m,m+s+150*k); x.fillRect(m,H-m-6*k,W-m*2,6*k); return c; }
+  }
+}
+
+function renderTest(W){ const [c,x]=ctxFor(W,360); x.font=fontStr(64,true,'Archivo'); x.fillText('Test print',20,80); x.font=fontStr(28,false,'Archivo'); x.fillText(`Width ${W} dots · ${DARK[st.dark][0]} · v1.2`,20,130);
+  for(let i=0;i<W;i+=8){ x.fillRect(i,170,1,i%80===0?40:i%40===0?28:16); } for(let i=0;i<12;i++){ x.fillStyle=`rgb(${i*23},${i*23},${i*23})`; x.fillRect(i*W/12,230,W/12+1,90); } return c; }
+
+/* ---------- 1-bit conversion ---------- */
+function toMono(c){
+  const W=c.width, H=c.height, d=c.getContext('2d').getImageData(0,0,W,H).data, g=new Float32Array(W*H);
+  const photo=!!c.isPhoto, br=photo?st.br:0, co=photo?st.co:0, f=(259*(co+255))/(255*(259-co)), dk=DARK[st.dark];
+  for(let i=0;i<W*H;i++){ let v=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2]; if(d[i*4+3]<128) v=255; v=f*(v-128)+128+br; if(photo) v+=dk[3]; g[i]=v; }
+  const bits=new Uint8Array(W*H);
+  if(photo && st.dith){ for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=y*W+x, o=g[i], n=o<128?0:255, e=o-n; bits[i]=n?0:1;
+      if(x+1<W) g[i+1]+=e*7/16; if(y+1<H){ if(x) g[i+W-1]+=e*3/16; g[i+W]+=e*5/16; if(x+1<W) g[i+W+1]+=e/16; } } }
+  else { const t=photo?128:dk[1]; for(let i=0;i<W*H;i++) bits[i]=g[i]<t?1:0; }
+  return {W,H,bits};
+}
+
+function draw(){
+  const W=+st.width; let c=null;
+  try{ c = tab==='image'?renderImage(W): tab==='tpl'?renderTpl(W): tab==='set'?renderTest(W): renderText(W); }catch(e){ note('Preview error: '+e.message); }
+  const pv=$('prev');
+  if(!c){ mono=null; pv.width=W; pv.height=Math.round(W*.4); const x=pv.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,pv.width,pv.height); x.fillStyle='#888'; x.font='28px Archivo'; x.textAlign='center'; x.fillText('Choose a picture to see it here',W/2,pv.height/2); $('cap').textContent=''; return; }
+  mono=toMono(c); pv.width=mono.W; pv.height=mono.H; const x=pv.getContext('2d'), id=x.createImageData(mono.W,mono.H);
+  for(let i=0;i<mono.bits.length;i++){ const v=mono.bits[i]?0:255; id.data[i*4]=id.data[i*4+1]=id.data[i*4+2]=v; id.data[i*4+3]=255; }
+  x.putImageData(id,0,0);
+  const mm=Math.round((mono.H/8+st.feed)*st.copies); $('cap').textContent=`About ${mm} mm of paper (${(mm/25.4).toFixed(1)} in)${st.copies>1?' for '+st.copies+' copies':''}.`;
+}
+let raf=0; const redraw=()=>{ cancelAnimationFrame(raf); raf=requestAnimationFrame(draw); };
+
+/* ---------- CPCL encode (per-job only, no settings) ---------- */
+function encode(m){
+  const wb=Math.ceil(m.W/8), enc=new TextEncoder(), parts=[], blank=st.feed*8;
+  const rows=[]; for(let y=0;y<m.H;y++){ const r=new Uint8Array(wb); for(let x=0;x<m.W;x++) if(m.bits[y*m.W+x]) r[x>>3]|=0x80>>(x&7); rows.push(r); }
+  for(let i=0;i<blank;i++) rows.push(new Uint8Array(wb));
+  for(let c=0;c<st.copies;c++) for(let y=0;y<rows.length;y+=400){ const h=Math.min(400,rows.length-y);
+    parts.push(enc.encode(`! 0 200 200 ${h} 1\r\nCG ${wb} ${h} 0 0 `)); for(let k=0;k<h;k++) parts.push(rows[y+k]); parts.push(enc.encode('\r\nPRINT\r\n')); }
+  const len=parts.reduce((a,p)=>a+p.length,0), out=new Uint8Array(len); let o=0; for(const p of parts){ out.set(p,o); o+=p.length; } return out;
+}
+
+/* ---------- Bluetooth ---------- */
+function setConn(s,t){ $('dot').className='dot'+(s==='on'?' on':s==='busy'?' busy':''); $('connText').textContent=t; $('connectBtn').textContent=s==='on'?'Reconnect':'Connect'; }
+async function connect(){
+  note('');
+  if(!navigator.bluetooth){ note("Bluetooth isn't available in this browser. On iPhone open this page in Bluefy; on Android use Chrome."); return; }
+  try{
+    setConn('busy','Searching…'); logRows.length=0; step('Searching… pick the printer in the list');
+    dev = await withTime(navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:[SVC]}), 90000, 'The device list never answered back.');
+    step('Picked '+(dev.name||'a device'));
+    dev.addEventListener('gattserverdisconnected',()=>{ wch=null; setConn('off','Disconnected'); });
+    setConn('busy','Connecting…');
+    const srv = await withTime(dev.gatt.connect(), 20000, 'The printer did not accept the connection.');
+    step('Connected, looking for the print service');
+    const s = await withTime(srv.getPrimaryService(SVC), 15000, 'No answer when asking for the print service.');
+    wch = await withTime(s.getCharacteristic(WR), 15000, 'No answer when asking for the print channel.');
+    step('Ready to print');
+    setConn('on', dev.name || 'Printer');
+    try{ const r=await s.getCharacteristic(RD); await r.startNotifications(); let buf='';
+      r.addEventListener('characteristicvaluechanged',e=>{ buf+=new TextDecoder().decode(e.target.value); $('info').textContent='Printer replied: '+buf.replace(/"/g,'').trim(); });
+      await send(new TextEncoder().encode('! U1 getvar "device.languages"\r\n'));
+      setTimeout(()=>{ if(/epl_zpl/.test(buf)) note('This printer is set to a language mode that may not accept these prints. Ask before changing anything on a work printer.'); },2500);
+    }catch(e){}
+  }catch(e){
+    wch=null; setConn('off','Not connected');
+    step(e.name==='NotFoundError'?'Closed the list without picking':'Stopped: '+(e.name||'')+' '+(e.message||e));
+    if(e.name==='NotFoundError') return;
+    if(e.name==='SecurityError') note('Bluetooth is blocked inside this viewer. Open the page by its own link in Bluefy or Chrome.');
+    else if(/service/i.test(e.message)) note("Connected, but this device doesn't have the Zebra print service. Make sure you picked the Zebra printer.");
+    else note('Could not connect: '+(e.message||e));
+  }
+}
+const logRows=[];
+function step(t){ $('info').textContent=t; note(t); $('connText').textContent=t;
+  logRows.push([new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'}), t]);
+  $('logList').innerHTML=''; for(const [tm,tx] of logRows){ const li=document.createElement('li'), ti=document.createElement('time'); ti.textContent=tm; li.append(ti, tx); $('logList').append(li); } }
+function withTime(p,ms,msg){ return Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error(msg)),ms))]); }
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function send(data,onP){
+  let size=+st.chunk; const noResp=wch.properties && wch.properties.writeWithoutResponse && !wch.properties.write;
+  for(let o=0;o<data.length;){ const part=data.slice(o,o+size);
+    try{ if(noResp && wch.writeValueWithoutResponse){ await wch.writeValueWithoutResponse(part); await sleep(8); }
+         else if(wch.writeValueWithResponse) await wch.writeValueWithResponse(part); else await wch.writeValue(part);
+         o+=part.length; onP&&onP(o/data.length);
+    }catch(e){ if(size>20){ size=20; continue; } throw e; } }
+}
+async function print(){
+  if(busy) return; if(!mono){ note('Nothing to print yet.'); return; }
+  if(!wch){ await connect(); if(!wch) return; }
+  busy=true; $('printBtn').disabled=true; $('printTxt').textContent='Printing…';
+  try{ await send(encode(mono),p=>$('prog').style.width=(p*100)+'%'); $('printTxt').textContent='Printed'; }
+  catch(e){ note('Print stopped: '+e.message); $('printTxt').textContent='Print'; }
+  setTimeout(()=>{ busy=false; $('printBtn').disabled=false; $('prog').style.width='0'; $('printTxt').textContent='Print'; },1200);
+}
+
+/* ---------- UI ---------- */
+function chips(el,list,cur,on){ el.innerHTML=list.map((f,i)=>`<button class="chip" data-i="${i}" aria-pressed="${i===cur}">${f[0]}</button>`).join(''); el.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; on(+b.dataset.i); [...el.children].forEach(c=>c.setAttribute('aria-pressed',c===b)); }; }
+chips($('fonts'),FONTS,st.font,i=>{st.font=i;save();redraw();});
+chips($('dark'),DARK,st.dark,i=>{st.dark=i;save();redraw();});
+$('tpls').innerHTML=TPL.map((t,i)=>`<button class="tpl" data-i="${i}" aria-pressed="${i===0}">${t.n}</button>`).join('');
+function pickTpl(i){ tpl=i; $('tTitle').value=TPL[i].t; $('tMsg').value=TPL[i].m; $('tHint').textContent=TPL[i].h; [...$('tpls').children].forEach((c,k)=>c.setAttribute('aria-pressed',k===i)); redraw(); }
+$('tpls').onclick=e=>{ const b=e.target.closest('button'); if(b) pickTpl(+b.dataset.i); };
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{ tab=b.dataset.t; document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected',t===b)); document.querySelectorAll('[data-p]').forEach(p=>p.hidden=p.dataset.p!==tab); redraw(); });
+const tog=(id,key)=>{ const b=$(id); b.setAttribute('aria-pressed',!!st[key]); b.onclick=()=>{ st[key]=!st[key]; b.setAttribute('aria-pressed',st[key]); save(); redraw(); }; };
+tog('bold','bold'); tog('side','side'); tog('dith','dith'); tog('rot','rot');
+document.querySelectorAll('.al').forEach(b=>{ b.setAttribute('aria-pressed',b.dataset.a===st.align); b.onclick=()=>{ st.align=b.dataset.a; document.querySelectorAll('.al').forEach(c=>c.setAttribute('aria-pressed',c===b)); save(); redraw(); }; });
+const rng=(id,key,fmt)=>{ const r=$(id); r.value=st[key]; const show=()=>$(id+'V').textContent=fmt(st[key]); show(); r.oninput=()=>{ st[key]=+r.value; show(); save(); redraw(); }; };
+rng('size','size',v=>v); rng('br','br',v=>v); rng('co','co',v=>v); rng('feed','feed',v=>v+' mm');
+$('width').value=st.width; $('width').onchange=e=>{ st.width=+e.target.value; save(); redraw(); };
+$('chunk').value=st.chunk; $('chunk').onchange=e=>{ st.chunk=+e.target.value; save(); };
+$('txt').oninput=redraw; $('tTitle').oninput=redraw; $('tMsg').oninput=redraw;
+$('file').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const u=URL.createObjectURL(f), im=new Image(); im.onload=()=>{ img=im; redraw(); }; im.onerror=()=>note("That picture couldn't be opened."); im.src=u; };
+$('copies').textContent=st.copies;
+$('cMinus').onclick=()=>{ st.copies=Math.max(1,st.copies-1); $('copies').textContent=st.copies; save(); redraw(); };
+$('cPlus').onclick=()=>{ st.copies=Math.min(20,st.copies+1); $('copies').textContent=st.copies; save(); redraw(); };
+$('pill').onclick=()=>{ const h=$('log').hidden; $('log').hidden=!h; $('pill').setAttribute('aria-expanded',h); };
+$('connectBtn').onclick=connect; $('printBtn').onclick=print;
+$('testBtn').onclick=()=>{ tab='set'; redraw(); setTimeout(print,50); };
+$('disBtn').onclick=()=>{ if(dev&&dev.gatt.connected) dev.gatt.disconnect(); wch=null; setConn('off','Not connected'); };
+pickTpl(0);
+if(!navigator.bluetooth) note("Bluetooth isn't available in this browser. On iPhone open this page in Bluefy; on Android use Chrome.");
+(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>Promise.all(FONTS.map(f=>document.fonts.load(`700 40px "${f[1]}"`).catch(()=>{})))).then(redraw);
+redraw();
+}
+</script>
+</body>
+</html>
