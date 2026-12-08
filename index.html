@@ -120,7 +120,7 @@ Printed from my phone.</textarea></label>
     </select></label>
     <div class="row"><button class="btn" id="testBtn">Print test page</button><button class="btn" id="disBtn">Disconnect</button></div>
     <p class="hint" id="info">Printer info shows here after connecting.</p>
-    <p class="hint">Version 1.2</p>
+    <p class="hint">Version 1.3</p>
   </div>
 </section>
 
@@ -250,7 +250,7 @@ function renderTpl(W){
   }
 }
 
-function renderTest(W){ const [c,x]=ctxFor(W,360); x.font=fontStr(64,true,'Archivo'); x.fillText('Test print',20,80); x.font=fontStr(28,false,'Archivo'); x.fillText(`Width ${W} dots · ${DARK[st.dark][0]} · v1.2`,20,130);
+function renderTest(W){ const [c,x]=ctxFor(W,360); x.font=fontStr(64,true,'Archivo'); x.fillText('Test print',20,80); x.font=fontStr(28,false,'Archivo'); x.fillText(`Width ${W} dots · ${DARK[st.dark][0]} · v1.3`,20,130);
   for(let i=0;i<W;i+=8){ x.fillRect(i,170,1,i%80===0?40:i%40===0?28:16); } for(let i=0;i<12;i++){ x.fillStyle=`rgb(${i*23},${i*23},${i*23})`; x.fillRect(i*W/12,230,W/12+1,90); } return c; }
 
 /* ---------- 1-bit conversion ---------- */
@@ -289,6 +289,21 @@ function encode(m){
 
 /* ---------- Bluetooth ---------- */
 function setConn(s,t){ $('dot').className='dot'+(s==='on'?' on':s==='busy'?' busy':''); $('connText').textContent=t; $('connectBtn').textContent=s==='on'?'Reconnect':'Connect'; }
+let svc=null;
+async function attach(){
+  setConn('busy','Connecting…');
+  const srv = await withTime(dev.gatt.connect(), 20000, 'The printer did not accept the connection.');
+  step('Connected, looking for the print service');
+  svc = await withTime(srv.getPrimaryService(SVC), 15000, 'No answer when asking for the print service.');
+  wch = await withTime(svc.getCharacteristic(WR), 15000, 'No answer when asking for the print channel.');
+  setConn('on', dev.name || 'Printer'); step('Ready to print');
+}
+let reconnecting=null;
+function reconnect(){ if(!dev||wch) return Promise.resolve(!!wch); if(reconnecting) return reconnecting;
+  step('Reconnecting to '+(dev.name||'the printer')+'…');
+  reconnecting=attach().then(()=>true,e=>{ setConn('off','Not connected'); step('Could not reconnect: '+(e.message||e)+'. Tap Connect.'); return false; }).finally(()=>reconnecting=null);
+  return reconnecting; }
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && dev && !wch) setTimeout(reconnect,600); });
 async function connect(){
   note('');
   if(!navigator.bluetooth){ note("Bluetooth isn't available in this browser. On iPhone open this page in Bluefy; on Android use Chrome."); return; }
@@ -296,14 +311,9 @@ async function connect(){
     setConn('busy','Searching…'); logRows.length=0; step('Searching… pick the printer in the list');
     dev = await withTime(navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:[SVC]}), 90000, 'The device list never answered back.');
     step('Picked '+(dev.name||'a device'));
-    dev.addEventListener('gattserverdisconnected',()=>{ wch=null; setConn('off','Disconnected'); });
-    setConn('busy','Connecting…');
-    const srv = await withTime(dev.gatt.connect(), 20000, 'The printer did not accept the connection.');
-    step('Connected, looking for the print service');
-    const s = await withTime(srv.getPrimaryService(SVC), 15000, 'No answer when asking for the print service.');
-    wch = await withTime(s.getCharacteristic(WR), 15000, 'No answer when asking for the print channel.');
-    step('Ready to print');
-    setConn('on', dev.name || 'Printer');
+    if(!dev._hooked){ dev._hooked=true; dev.addEventListener('gattserverdisconnected',()=>{ wch=null; setConn('off','Disconnected'); step('Disconnected (will reconnect on its own)'); }); }
+    await attach();
+    const s=svc;
     try{ const r=await s.getCharacteristic(RD); await r.startNotifications(); let buf='';
       r.addEventListener('characteristicvaluechanged',e=>{ buf+=new TextDecoder().decode(e.target.value); $('info').textContent='Printer replied: '+buf.replace(/"/g,'').trim(); });
       await send(new TextEncoder().encode('! U1 getvar "device.languages"\r\n'));
@@ -334,6 +344,7 @@ async function send(data,onP){
 }
 async function print(){
   if(busy) return; if(!mono){ note('Nothing to print yet.'); return; }
+  if(!wch && dev) await reconnect();
   if(!wch){ await connect(); if(!wch) return; }
   busy=true; $('printBtn').disabled=true; $('printTxt').textContent='Printing…';
   try{ await send(encode(mono),p=>$('prog').style.width=(p*100)+'%'); $('printTxt').textContent='Printed'; }
